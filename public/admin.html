@@ -417,10 +417,6 @@
                 <input id="swNisn" type="text" placeholder="NISN (Opsional)" class="rounded-xl border border-slate-200 px-3 py-2 text-xs w-28" />
                 <input id="swNama" type="text" required placeholder="Nama Lengkap Siswa" class="rounded-xl border border-slate-200 px-3 py-2 text-xs flex-1 min-w-[140px]" />
                 <input id="swAsalSekolah" type="text" placeholder="Asal Sekolah" class="rounded-xl border border-slate-200 px-3 py-2 text-xs flex-1 min-w-[140px]" />
-                <select id="swJk" class="rounded-xl border border-slate-200 px-2.5 py-2 text-xs bg-white">
-                  <option value="L">L</option>
-                  <option value="P">P</option>
-                </select>
                 <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap">+ Tambah</button>
               </form>
             </div>
@@ -433,7 +429,6 @@
                     <th class="p-3">NISN</th>
                     <th class="p-3">Nama Lengkap</th>
                     <th class="p-3">Asal Sekolah</th>
-                    <th class="p-3">L/P</th>
                     <th class="p-3">PIN Akses</th>
                     <th class="p-3 text-right">Aksi</th>
                   </tr>
@@ -4863,14 +4858,13 @@ Rubrik: Menyebutkan 2 cara tepat seperti membuang sampah pada tempatnya dan mela
       const rows = cachedSiswaList.filter(sw => !q || `${sw.nama_lengkap} ${sw.nisn || ''} ${sw.asal_sekolah || ''}`.toLowerCase().includes(q));
 
       document.getElementById('tabelSiswaBody').innerHTML = rows.length === 0
-        ? `<tr><td colspan="7" class="p-5 text-center text-xs text-slate-400">Belum ada data siswa aktif di Kelas ${kls}${q ? ' yang sesuai pencarian' : ''}.</td></tr>`
+        ? `<tr><td colspan="6" class="p-5 text-center text-xs text-slate-400">Belum ada data siswa aktif di Kelas ${kls}${q ? ' yang sesuai pencarian' : ''}.</td></tr>`
         : rows.map((sw, idx) => `
             <tr class="hover:bg-slate-50/70">
               <td class="p-3 tabular-nums text-xs text-slate-500">${idx + 1}</td>
               <td class="p-3 tabular-nums text-xs text-slate-500">${escapeHtml(sw.nisn || '-')}</td>
               <td class="p-3 font-bold text-slate-900">${escapeHtml(sw.nama_lengkap)}</td>
               <td class="p-3 text-xs text-slate-700">${escapeHtml(sw.asal_sekolah || '-')}</td>
-              <td class="p-3">${escapeHtml(sw.jenis_kelamin || '-')}</td>
               <td class="p-3"><span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 font-mono font-extrabold text-xs tabular-nums">${escapeHtml(sw.pin_akses)}</span></td>
               <td class="p-3 text-right">
                 <button type="button" onclick="nonaktifkanSiswaById('${sw.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">Hapus</button>
@@ -4884,14 +4878,13 @@ Rubrik: Menyebutkan 2 cara tepat seperti membuang sampah pada tempatnya dan mela
       const nisn = document.getElementById('swNisn').value.trim() || null;
       const nama = document.getElementById('swNama').value.trim();
       const asalSekolah = (document.getElementById('swAsalSekolah')?.value || '').trim();
-      const jk = document.getElementById('swJk').value;
 
       let { error } = await sb.from('siswa').insert({
-        nisn, nama_lengkap: nama, asal_sekolah: asalSekolah, kelas: kls, jenis_kelamin: jk, pin_akses: generatePin4Digit(), is_active: true
+        nisn, nama_lengkap: nama, asal_sekolah: asalSekolah, kelas: kls, pin_akses: generatePin4Digit(), is_active: true
       });
       if (error && /asal_sekolah|schema cache|42703/i.test(error.message || '')) {
         const retry = await sb.from('siswa').insert({
-          nisn, nama_lengkap: nama, kelas: kls, jenis_kelamin: jk, pin_akses: generatePin4Digit(), is_active: true
+          nisn, nama_lengkap: nama, kelas: kls, pin_akses: generatePin4Digit(), is_active: true
         });
         error = retry.error;
       }
