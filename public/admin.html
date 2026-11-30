@@ -404,7 +404,7 @@
                   ⬆ Import Excel
                   <input type="file" accept=".xlsx,.xls,.csv" onchange="importExcelSiswa(event)" class="hidden" />
                 </label>
-                <button type="button" onclick="cetakKartuPeserta()" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap">🖨 Cetak Kartu PIN & QR</button>
+                <button type="button" onclick="bukaModalCetakKartu()" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap">🖨 Cetak Kartu PIN & QR</button>
                 <button type="button" onclick="prosesNaikKelas()" class="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-extrabold whitespace-nowrap">🎓 Kenaikan Kelas</button>
               </div>
             </div>
@@ -693,6 +693,39 @@
         <button type="button" onclick="document.getElementById('previewSoalModal').classList.add('hidden')" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 font-bold">✕</button>
       </div>
       <div id="previewSoalBody" class="p-6 overflow-y-auto space-y-4 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- MODAL CETAK KARTU PER ASAL SEKOLAH -->
+  <div id="cetakKartuModal" onclick="if (event.target === this) tutupModalCetakKartu()" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print" role="dialog" aria-modal="true" aria-labelledby="cetakKartuModalTitle">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col animate-modal-enter">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-[11px] font-bold text-blue-600 uppercase tracking-wide">Cetak Kartu Peserta Ujian</div>
+          <h3 id="cetakKartuModalTitle" class="font-extrabold text-base text-slate-900">🖨 Pilih Asal Sekolah</h3>
+        </div>
+        <button type="button" onclick="tutupModalCetakKartu()" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 font-bold">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <div class="space-y-1.5">
+          <label for="cetakKartuSekolahSelect" class="block font-extrabold text-slate-700">Asal Sekolah yang Akan Dicetak</label>
+          <select id="cetakKartuSekolahSelect" onchange="updateInfoJumlahCetakKartu()" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-blue-600 focus:outline-none"></select>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold text-slate-700">Daftar Cepat Asal Sekolah</span>
+            <input id="cetakKartuCariSekolah" type="search" oninput="renderListSekolahCetakKartu()" placeholder="Cari nama sekolah..." class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs w-44 focus:border-blue-600 focus:outline-none" />
+          </div>
+          <div id="cetakKartuSekolahList" class="max-h-52 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white"></div>
+        </div>
+
+        <div id="cetakKartuCountInfo" class="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs font-bold text-blue-900"></div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 rounded-b-2xl flex items-center justify-end gap-2">
+        <button type="button" onclick="tutupModalCetakKartu()" class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold">Batal</button>
+        <button id="btnEksekusiCetakKartu" type="button" onclick="cetakKartuPeserta()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-xs">🖨 Cetak Kartu</button>
+      </div>
     </div>
   </div>
 
@@ -5001,14 +5034,163 @@ Rubrik: Menyebutkan 2 cara tepat seperti membuang sampah pada tempatnya dan mela
       loadDaftarSiswaAdmin();
     }
 
+    let cachedCetakKartuRows = [];
+
+    function normalizeAsalSekolahKey(raw) {
+      const cleaned = String(raw || '').trim().replace(/\s+/g, ' ');
+      return cleaned ? cleaned.toLowerCase() : '__EMPTY__';
+    }
+
+    function getKartuSiswaGroups(rows) {
+      const groupMap = new Map();
+      (rows || []).forEach(sw => {
+        const key = normalizeAsalSekolahKey(sw.asal_sekolah);
+        const cleanLabel = String(sw.asal_sekolah || '').trim().replace(/\s+/g, ' ');
+        if (!groupMap.has(key)) {
+          groupMap.set(key, {
+            key,
+            label: key === '__EMPTY__' ? '(Tanpa Asal Sekolah)' : cleanLabel,
+            count: 0
+          });
+        }
+        groupMap.get(key).count += 1;
+      });
+      return Array.from(groupMap.values()).sort((a, b) => {
+        if (a.key === '__EMPTY__') return 1;
+        if (b.key === '__EMPTY__') return -1;
+        return a.label.localeCompare(b.label, 'id', { sensitivity: 'base', numeric: true });
+      });
+    }
+
+    function filterKartuSiswaBySekolah(rows, selectedKey) {
+      const list = Array.isArray(rows) ? [...rows] : [];
+      let filtered = list;
+      if (selectedKey && selectedKey !== '__ALL__') {
+        filtered = list.filter(sw => normalizeAsalSekolahKey(sw.asal_sekolah) === selectedKey);
+      }
+      return filtered.sort((a, b) => {
+        const sA = String(a.asal_sekolah || '').trim();
+        const sB = String(b.asal_sekolah || '').trim();
+        const cmpSekolah = sA.localeCompare(sB, 'id', { sensitivity: 'base', numeric: true });
+        if (cmpSekolah !== 0) return cmpSekolah;
+        return String(a.nama_lengkap || '').localeCompare(String(b.nama_lengkap || ''), 'id', { sensitivity: 'base' });
+      });
+    }
+
+    async function bukaModalCetakKartu() {
+      const kls = 6;
+      const { data: rows, error } = await sb.from('siswa').select('*').eq('kelas', kls).eq('is_active', true).order('nama_lengkap');
+      if (error) {
+        await appAlert('Gagal memuat data siswa: ' + error.message, 'Gagal');
+        return;
+      }
+      if (!rows || rows.length === 0) {
+        await appAlert('Tidak ada siswa aktif di kelas ini.', 'Data Kosong');
+        return;
+      }
+
+      cachedCetakKartuRows = rows;
+      const groups = getKartuSiswaGroups(rows);
+      const selectEl = document.getElementById('cetakKartuSekolahSelect');
+      const prevVal = selectEl?.value || '__ALL__';
+
+      const optionsHtml = [
+        `<option value="__ALL__">Semua Asal Sekolah (${rows.length} siswa)</option>`,
+        ...groups.map(g => `<option value="${escapeHtml(g.key)}">${escapeHtml(g.label)} (${g.count} siswa)</option>`)
+      ].join('');
+      selectEl.innerHTML = optionsHtml;
+
+      const hasPrev = prevVal === '__ALL__' || groups.some(g => g.key === prevVal);
+      selectEl.value = hasPrev ? prevVal : '__ALL__';
+
+      const searchEl = document.getElementById('cetakKartuCariSekolah');
+      if (searchEl) searchEl.value = '';
+
+      updateInfoJumlahCetakKartu();
+      document.getElementById('cetakKartuModal').classList.remove('hidden');
+    }
+
+    function tutupModalCetakKartu() {
+      document.getElementById('cetakKartuModal')?.classList.add('hidden');
+    }
+
+    function pilihSekolahCetakKartu(key) {
+      const selectEl = document.getElementById('cetakKartuSekolahSelect');
+      if (!selectEl) return;
+      selectEl.value = key;
+      updateInfoJumlahCetakKartu();
+    }
+
+    function renderListSekolahCetakKartu() {
+      const listEl = document.getElementById('cetakKartuSekolahList');
+      const selectEl = document.getElementById('cetakKartuSekolahSelect');
+      if (!listEl || !selectEl) return;
+
+      const selectedKey = selectEl.value || '__ALL__';
+      const q = (document.getElementById('cetakKartuCariSekolah')?.value || '').trim().toLowerCase();
+      const groups = getKartuSiswaGroups(cachedCetakKartuRows);
+
+      const items = [
+        { key: '__ALL__', label: 'Semua Asal Sekolah', count: cachedCetakKartuRows.length },
+        ...groups
+      ].filter(item => !q || item.label.toLowerCase().includes(q));
+
+      if (items.length === 0) {
+        listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Tidak ada Asal Sekolah yang cocok dengan "${escapeHtml(q)}".</div>`;
+        return;
+      }
+
+      listEl.innerHTML = items.map(item => {
+        const active = item.key === selectedKey;
+        return `
+          <button type="button" data-sekolah-key="${escapeHtml(item.key)}" onclick="pilihSekolahCetakKartu(this.dataset.sekolahKey)" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition ${active ? 'bg-blue-50 text-blue-800 font-extrabold' : 'hover:bg-slate-50 text-slate-700 font-semibold'}">
+            <span class="truncate">${escapeHtml(item.label)}</span>
+            <span class="shrink-0 px-2 py-0.5 rounded-md text-[11px] font-extrabold tabular-nums ${active ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'}">${item.count} siswa</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function updateInfoJumlahCetakKartu() {
+      const selectEl = document.getElementById('cetakKartuSekolahSelect');
+      const infoEl = document.getElementById('cetakKartuCountInfo');
+      const btnEl = document.getElementById('btnEksekusiCetakKartu');
+      if (!selectEl || !infoEl || !btnEl) return;
+
+      const selectedKey = selectEl.value || '__ALL__';
+      const filtered = filterKartuSiswaBySekolah(cachedCetakKartuRows, selectedKey);
+      const selectedText = selectEl.options[selectEl.selectedIndex]?.textContent || 'Semua Asal Sekolah';
+
+      infoEl.textContent = filtered.length > 0
+        ? `Siap mencetak ${filtered.length} kartu peserta (${selectedText.replace(/\s*\(\d+\s+siswa\)$/, '')}).`
+        : 'Tidak ada siswa pada pilihan Asal Sekolah ini.';
+
+      btnEl.disabled = filtered.length === 0;
+      btnEl.textContent = filtered.length > 0 ? `🖨 Cetak Kartu (${filtered.length})` : '🖨 Cetak Kartu';
+      renderListSekolahCetakKartu();
+    }
+
     async function cetakKartuPeserta() {
       const kls = 6;
-      const { data: rows } = await sb.from('siswa').select('*').eq('kelas', kls).eq('is_active', true).order('nama_lengkap');
-      if (!rows || rows.length === 0) { await appAlert('Tidak ada siswa di kelas ini.', 'Data Kosong'); return; }
+      let sourceRows = cachedCetakKartuRows;
+      if (!sourceRows || sourceRows.length === 0) {
+        const { data: rows } = await sb.from('siswa').select('*').eq('kelas', kls).eq('is_active', true).order('nama_lengkap');
+        sourceRows = rows || [];
+        cachedCetakKartuRows = sourceRows;
+      }
+
+      const selectedKey = document.getElementById('cetakKartuSekolahSelect')?.value || '__ALL__';
+      const rows = filterKartuSiswaBySekolah(sourceRows, selectedKey);
+      if (!rows || rows.length === 0) {
+        await appAlert('Tidak ada siswa pada Asal Sekolah yang dipilih.', 'Data Kosong');
+        return;
+      }
+
+      tutupModalCetakKartu();
 
       const area = document.getElementById('printKartuArea');
       area.innerHTML = rows.map((sw, idx) => `
-        <div class="border-2 border-slate-800 rounded-xl p-4 flex items-center justify-between gap-3 bg-white">
+        <div class="border-2 border-slate-800 rounded-xl p-4 flex items-center justify-between gap-3 bg-white break-inside-avoid">
           <div class="space-y-1">
             <div class="text-[10px] font-extrabold uppercase text-blue-700">KARTU PESERTA UJIAN DIGITAL</div>
             <div class="font-extrabold text-xs text-slate-900">SISWA KELAS 6 SD MANISRENGGO</div>
@@ -5026,10 +5208,13 @@ Rubrik: Menyebutkan 2 cara tepat seperti membuang sampah pada tempatnya dan mela
         new QRCode(document.getElementById(`qr_${idx}`), { text: autoUrl, width: 76, height: 76 });
       });
 
+      const hideArea = () => { area.classList.add('hidden'); };
+      window.addEventListener('afterprint', hideArea, { once: true });
+
       setTimeout(() => {
         window.print();
-        area.classList.add('hidden');
-      }, 500);
+        setTimeout(hideArea, 600);
+      }, 450);
     }
   </script>
 </body>
