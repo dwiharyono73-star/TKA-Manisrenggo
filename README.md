@@ -1,11 +1,10 @@
-<div align="center">
+# Web App Asesmen Sumatif Digital - Siswa Kelas 6 SD Manisrenggo (v12)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Aplikasi ujian berbasis web untuk Siswa Kelas 6 SD Manisrenggo menggunakan **Vercel**, **Supabase**, dan **Gemini AI** dengan dukungan **Multi-API Key Pool**, seleksi gambar ketat berbasis **Kisi-Kisi**, dan pembuatan ilustrasi gambar satu per satu.
 
-  <h1>Built with AI Studio</h2>
-
-  <p>The fastest path from prompt to production with Gemini.</p>
-
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+## Environment Variables di Vercel
+Pastikan variabel berikut sudah diisi di **Vercel -> Settings -> Environment Variables**:
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `GEMINI_API_KEY` (atau `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, dst. untuk rotasi otomatis antar beberapa akun Google)

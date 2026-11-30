@@ -1,0 +1,16 @@
+{
+  "name": "ujian-sdn2barukan",
+  "version": "1.3.1",
+  "private": true,
+  "description": "Web App Asesmen Sumatif SD Negeri 2 Barukan (Vercel + Supabase + Gemini AI)",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node -e \"console.log('Build check complete')\"",
+    "lint": "node --check server.js && node --check api/config.js && node --check api/generate-soal.js && node --check api/submit-ujian.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.4",
+    "express": "^5.3.0"
+  }
+}
