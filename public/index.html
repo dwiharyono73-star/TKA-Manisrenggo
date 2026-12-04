@@ -253,31 +253,25 @@
       <div class="text-center mb-6">
         <span class="inline-block px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold mb-2">PORTAL PESERTA DIDIK</span>
         <h2 class="text-2xl font-extrabold text-slate-900">Masuk Ruang Ujian</h2>
-        <p class="text-sm text-slate-500 mt-1">Pilih kelas, namamu, lalu masukkan PIN & Token dari Bapak/Ibu Guru.</p>
+        <p class="text-sm text-slate-500 mt-1">Pilih sekolah, namamu, lalu masukkan PIN & Token dari Bapak/Ibu Guru.</p>
       </div>
 
       <div id="qrNoticeBanner" class="hidden mb-4 bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold px-3.5 py-2.5 rounded-xl">
-        Kelas dan namamu terisi otomatis dari kartu peserta. Tinggal masukkan <b>4 angka PIN</b> dan <b>Token Ujian</b>.
+        Sekolah dan namamu terisi otomatis dari kartu peserta. Tinggal masukkan <b>4 angka PIN</b> dan <b>Token Ujian</b>.
       </div>
 
       <form id="loginForm" onsubmit="event.preventDefault(); prosesLoginSiswa();" class="space-y-4">
         <div>
           <label class="block text-sm font-bold text-slate-700 mb-1">1. Pilih Sekolah</label>
           <select id="selectKelas" required class="w-full rounded-xl border-2 border-slate-200 px-4 py-3 text-base font-semibold focus:border-blue-600 focus:outline-none bg-white">
-            <option value="">-- Pilih Sekolah --</option>
-            <option value="1">Kelas 1</option>
-            <option value="2">Kelas 2</option>
-            <option value="3">Kelas 3</option>
-            <option value="4">Kelas 4</option>
-            <option value="5">Kelas 5</option>
-            <option value="6">Kelas 6</option>
+            <option value="">-- Memuat Daftar Sekolah --</option>
           </select>
         </div>
 
         <div>
           <label class="block text-sm font-bold text-slate-700 mb-1">2. Pilih Nama Lengkapmu</label>
           <select id="selectSiswa" required disabled class="w-full rounded-xl border-2 border-slate-200 px-4 py-3 text-base font-semibold focus:border-blue-600 focus:outline-none bg-slate-100 disabled:opacity-60">
-            <option value="">-- Pilih Kelas Terlebih Dahulu --</option>
+            <option value="">-- Pilih Sekolah Terlebih Dahulu --</option>
           </select>
         </div>
 
@@ -748,10 +742,36 @@
         .replace(/°/g, ' derajat');
     }
 
-    async function loadSiswaByKelas(kelas, preselectSiswaId = '') {
+    async function loadDaftarSekolah() {
+      const selSekolah = document.getElementById('selectKelas');
+      if (!selSekolah) return [];
+      selSekolah.innerHTML = '<option value="">-- Memuat Daftar Sekolah --</option>';
+      selSekolah.disabled = true;
+
+      try {
+        const resp = await fetch('/api/config?daftar_sekolah=1');
+        const json = resp.ok ? await resp.json() : { sekolah: [] };
+        const list = Array.isArray(json.sekolah) ? json.sekolah : [];
+        if (list.length === 0) {
+          selSekolah.innerHTML = '<option value="">-- Belum ada data sekolah di Data Siswa --</option>';
+          selSekolah.disabled = false;
+          return [];
+        }
+        selSekolah.innerHTML = '<option value="">-- Pilih Sekolah --</option>' +
+          list.map(s => `<option value="${escapeHtml(s.key)}">${escapeHtml(s.label)}</option>`).join('');
+        selSekolah.disabled = false;
+        return list;
+      } catch (_) {
+        selSekolah.innerHTML = '<option value="">-- Gagal memuat daftar sekolah --</option>';
+        selSekolah.disabled = false;
+        return [];
+      }
+    }
+
+    async function loadSiswaBySekolah(sekolahKey, preselectSiswaId = '') {
       const selSiswa = document.getElementById('selectSiswa');
-      if (!kelas || !sb) {
-        selSiswa.innerHTML = '<option value="">-- Pilih Kelas Terlebih Dahulu --</option>';
+      if (!sekolahKey) {
+        selSiswa.innerHTML = '<option value="">-- Pilih Sekolah Terlebih Dahulu --</option>';
         selSiswa.disabled = true;
         selSiswa.classList.add('bg-slate-100');
         return false;
@@ -759,9 +779,18 @@
       selSiswa.innerHTML = '<option value="">Memuat daftar siswa...</option>';
       selSiswa.disabled = true;
 
-      const { data, error } = await sb.rpc('get_daftar_siswa_kelas', { p_kelas: kelas });
-      if (error || !data || data.length === 0) {
-        selSiswa.innerHTML = '<option value="">Belum ada data siswa di kelas ini</option>';
+      let data = [];
+      try {
+        const resp = await fetch(`/api/config?siswa_sekolah=${encodeURIComponent(sekolahKey)}`);
+        const json = resp.ok ? await resp.json() : { siswa: [] };
+        data = Array.isArray(json.siswa) ? json.siswa : [];
+      } catch (_) {
+        data = [];
+      }
+
+      if (data.length === 0) {
+        selSiswa.innerHTML = '<option value="">Belum ada data siswa di sekolah ini</option>';
+        selSiswa.classList.add('bg-slate-100');
         return false;
       }
       selSiswa.innerHTML = '<option value="">-- Pilih Namamu --</option>' +
@@ -795,25 +824,33 @@
         }
       }
 
-      const qKelas = Number(params.get('kelas'));
+      const sekolahList = await loadDaftarSekolah();
+
       const qSiswa = (params.get('siswa') || '').trim();
       const qToken = (params.get('token') || '').trim().toUpperCase();
 
       if (qToken) {
         document.getElementById('inputToken').value = qToken;
       }
-      if (qKelas >= 1 && qKelas <= 6) {
-        document.getElementById('selectKelas').value = String(qKelas);
-        const matched = await loadSiswaByKelas(qKelas, qSiswa);
-        if (matched) {
-          document.getElementById('qrNoticeBanner')?.classList.remove('hidden');
-          document.getElementById('inputPin')?.focus();
-        }
+      if (qSiswa && sekolahList.length > 0) {
+        try {
+          const lkResp = await fetch(`/api/config?lookup_siswa=${encodeURIComponent(qSiswa)}`);
+          const lkJson = lkResp.ok ? await lkResp.json() : { siswa: null };
+          const targetKey = lkJson?.siswa?.sekolah_key || '';
+          if (targetKey && sekolahList.some(s => s.key === targetKey)) {
+            document.getElementById('selectKelas').value = targetKey;
+            const matched = await loadSiswaBySekolah(targetKey, qSiswa);
+            if (matched) {
+              document.getElementById('qrNoticeBanner')?.classList.remove('hidden');
+              document.getElementById('inputPin')?.focus();
+            }
+          }
+        } catch (_) {}
       }
     });
 
     document.getElementById('selectKelas').addEventListener('change', async (e) => {
-      await loadSiswaByKelas(Number(e.target.value));
+      await loadSiswaBySekolah(e.target.value);
     });
 
     async function prosesLoginSiswa() {
